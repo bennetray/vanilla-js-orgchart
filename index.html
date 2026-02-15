@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OrgChart - Prototype</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f8fafc;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.625rem 1.5rem;
+      background: #ffffff;
+      border-bottom: 1px solid #e2e8f0;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+      flex-shrink: 0;
+      gap: 1rem;
+    }
+
+    .toolbar h1 {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #1e293b;
+    }
+
+    .toolbar__right {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .toolbar__hint {
+      font-size: 0.8rem;
+      color: #94a3b8;
+    }
+
+    .theme-switcher {
+      display: flex;
+      gap: 0.35rem;
+    }
+
+    .theme-btn {
+      padding: 0.3rem 0.65rem;
+      font-size: 0.7rem;
+      font-weight: 600;
+      border: 1px solid #cbd5e1;
+      border-radius: 0.3rem;
+      background: #ffffff;
+      color: #475569;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .theme-btn:hover { background: #f1f5f9; }
+    .theme-btn.active { background: #1e293b; color: #fff; border-color: #1e293b; }
+
+    #chart {
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ─────────────────────────────────────────────
+       CUSTOM THEME: "Teal Corp"
+       Demonstrates overriding the library's classes
+       to match a different company brand.
+       ───────────────────────────────────────────── */
+
+    .theme-teal .oc-node__header {
+      background: linear-gradient(135deg, #0d9488, #14b8a6);
+    }
+
+    .theme-teal .oc-node--expanded {
+      border-color: #14b8a6;
+      box-shadow: 0 0 0 0.125rem rgba(20,184,166,0.15), 0 0.125rem 0.375rem rgba(0,0,0,0.08);
+    }
+
+    .theme-teal .oc-node__toggle:hover {
+      background: rgba(255,255,255,0.3);
+    }
+
+    .theme-teal .oc-person__name {
+      color: #0d9488;
+    }
+
+    .theme-teal .oc-person__name:hover {
+      color: #0f766e;
+    }
+
+    .theme-teal .oc-badge--leader {
+      background: #ccfbf1;
+      color: #0f766e;
+    }
+
+    .theme-teal .oc-badge--employees {
+      background: #f0fdfa;
+      color: #115e59;
+    }
+
+    /* ─────────────────────────────────────────────
+       CUSTOM THEME: "Dark Ember"
+       A dark-mode inspired corporate theme with
+       warm accent colors.
+       ───────────────────────────────────────────── */
+
+    .theme-ember {
+      background: #111827;
+    }
+
+    .theme-ember .oc-container {
+      color: #e2e8f0;
+    }
+
+    .theme-ember .oc-node {
+      background: #1e293b;
+      border-color: #334155;
+      box-shadow: 0 0.0625rem 0.25rem rgba(0,0,0,0.3);
+    }
+
+    .theme-ember .oc-node:hover {
+      box-shadow: 0 0.125rem 0.5rem rgba(0,0,0,0.4);
+    }
+
+    .theme-ember .oc-node--expanded {
+      border-color: #f97316;
+      box-shadow: 0 0 0 0.125rem rgba(249,115,22,0.2), 0 0.125rem 0.375rem rgba(0,0,0,0.3);
+    }
+
+    .theme-ember .oc-node__header {
+      background: linear-gradient(135deg, #c2410c, #ea580c);
+    }
+
+    .theme-ember .oc-node__leader {
+      border-bottom-color: #334155;
+    }
+
+    .theme-ember .oc-connector {
+      stroke: #475569;
+    }
+
+    .theme-ember .oc-person__name {
+      color: #fb923c;
+    }
+
+    .theme-ember .oc-person__name:hover {
+      color: #fdba74;
+    }
+
+    .theme-ember .oc-person__info {
+      color: #94a3b8;
+    }
+
+    .theme-ember .oc-badge--leader {
+      background: rgba(249,115,22,0.15);
+      color: #fb923c;
+    }
+
+    .theme-ember .oc-badge--employees {
+      background: rgba(34,197,94,0.1);
+      color: #4ade80;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="toolbar">
+    <h1>Organisation Chart</h1>
+    <div class="toolbar__right">
+      <span class="toolbar__hint">Click a unit to explore its structure</span>
+      <div class="theme-switcher">
+        <button class="theme-btn active" data-theme="">Default</button>
+        <button class="theme-btn" data-theme="theme-teal">Teal Corp</button>
+        <button class="theme-btn" data-theme="theme-ember">Dark Ember</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="chart"></div>
+
+  <script src="orgchart.js"></script>
+  <script>
+    // ──────────────────────────────────────────────
+    // Mock data source
+    // Simulates an API with artificial delay
+    // ──────────────────────────────────────────────
+
+    const ORG_DATA = {
+      // ── Root ────────────────────────────────────
+      null: [
+        {
+          id: 'org',
+          name: 'Gesamtorganisation',
+          leader: { name: 'Dr. Maria Stein', role: 'CEO', userId: 'U-1000' },
+          employees: [
+            { name: 'Thomas Berger', role: 'Chief of Staff', userId: 'U-1001' },
+            { name: 'Julia Engel', role: 'Executive Assistant', userId: 'U-1002' },
+          ],
+          hasChildren: true,
+        }
+      ],
+
+      // ── Ressorts (Level 1) ─ lean staff at this level ──
+      org: [
+        {
+          id: 'r1',
+          name: 'Ressort I – Finanzen',
+          leader: { name: 'Stefan Krause', role: 'CFO', userId: 'U-2000' },
+          employees: [
+            { name: 'Anna Weiß', role: 'Referentin', userId: 'U-2001' },
+            { name: 'Dirk Sommer', role: 'Referent', userId: 'U-2002' },
+          ],
+          hasChildren: true,
+        },
+        {
+          id: 'r2',
+          name: 'Ressort II – Technik',
+          leader: { name: 'Prof. Katrin Schäfer', role: 'CTO', userId: 'U-3000' },
+          employees: [
+            { name: 'Markus Hoffmann', role: 'Tech Lead', userId: 'U-3001' },
+            { name: 'Lena Fischer', role: 'Enterprise Architect', userId: 'U-3002' },
+            { name: 'Robert Arndt', role: 'Referent', userId: 'U-3003' },
+          ],
+          hasChildren: true,
+        },
+        {
+          id: 'r3',
+          name: 'Ressort III – Personal',
+          leader: { name: 'Claudia Bauer', role: 'CHRO', userId: 'U-4000' },
+          employees: [
+            { name: 'Felix Richter', role: 'HR Business Partner', userId: 'U-4001' },
+          ],
+          hasChildren: true,
+        },
+        {
+          id: 'r4',
+          name: 'Ressort IV – Vertrieb',
+          leader: { name: 'Jan Müller', role: 'CSO', userId: 'U-5000' },
+          employees: [
+            { name: 'Sophie Klein', role: 'Sales Operations', userId: 'U-5001' },
+            { name: 'David Schulz', role: 'Key Account Director', userId: 'U-5002' },
+          ],
+          hasChildren: true,
+        },
+      ],
+
+      // ── Abteilungen (Level 2) ─ growing staff ──
+
+      // Ressort I – Finanzen
+      r1: [
+        {
+          id: 'r1-bu1',
+          name: 'Buchhaltung',
+          leader: { name: 'Petra Vogel', role: 'Abteilungsleiterin', userId: 'U-2100' },
+          employees: [
+            { name: 'Michael Braun', role: 'Buchhalter', userId: 'U-2101' },
+            { name: 'Sandra Koch', role: 'Buchhalterin', userId: 'U-2102' },
+            { name: 'Fabian Reuter', role: 'Buchhalter', userId: 'U-2103' },
+            { name: 'Claudia Wetzel', role: 'Anlagenbuchhaltung', userId: 'U-2104' },
+          ],
+          hasChildren: true,
+        },
+        {
+          id: 'r1-bu2',
+          name: 'Controlling',
+          leader: { name: 'Ralf Weber', role: 'Abteilungsleiter', userId: 'U-2200' },
+          employees: [
+            { name: 'Lisa Hartmann', role: 'Senior Controller', userId: 'U-2201' },
+            { name: 'Peter Jansen', role: 'Controller', userId: 'U-2202' },
+            { name: 'Heike Moll', role: 'Kostenrechnerin', userId: 'U-2203' },
+          ],
+          hasChildren: true,
+        },
+        {
+          id: 'r1-bu3',
+          name: 'Treasury',
+          leader: { name: 'Eva Schwarz', role: 'Abteilungsleiterin', userId: 'U-2300' },
+          employees: [
+            { name: 'Tobias Lange', role: 'Cash Manager', userId: 'U-2301' },
+            { name: 'Karin Huber', role: 'Risk Analyst', userId: 'U-2302' },
+            { name: 'Jörg Barthel', role: 'Treasury Analyst', userId: 'U-2303' },
+            { name: 'Inga Siebert', role: 'Liquidity Manager', userId: 'U-2304' },
+            { name: 'Volker Sturm', role: 'FX Specialist', userId: 'U-2305' },
+          ],
+          hasChildren: false,
+        },
+      ],
+
+      // Ressort II – Technik
+      r2: [
+        {
+          id: 'r2-bu1',
+          name: 'Plattformentwicklung',
+          leader: { name: 'Daniel Lehmann', role: 'Abteilungsleiter', userId: 'U-3100' },
+          employees: [
+            { name: 'Sarah Jung', role: 'Senior Developer', userId: 'U-3101' },
+            { name: 'Chris Wagner', role: 'DevOps Engineer', userId: 'U-3102' },
+            { name: 'Britta Noack', role: 'Scrum Master', userId: 'U-3103' },
+            { name: 'Sven Gerber', role: 'Product Owner', userId: 'U-3104' },
+          ],
+          hasChildren: true,
+        },
+        {
+          id: 'r2-bu2',
+          name: 'Datenmanagement',
+          leader: { name: 'Nina Wolf', role: 'Abteilungsleiterin', userId: 'U-3200' },
+          employees: [
+            { name: 'Patrick Becker', role: 'Data Engineer', userId: 'U-3201' },
+            { name: 'Greta Lenz', role: 'Data Steward', userId: 'U-3202' },
+            { name: 'Marko Tiedemann', role: 'Data Governance', userId: 'U-3203' },
+          ],
+          hasChildren: true,
+        },
+        {
+          id: 'r2-bu3',
+          name: 'IT-Sicherheit',
+          leader: { name: 'Alexander Meier', role: 'Abteilungsleiter', userId: 'U-3300' },
+          employees: [
+            { name: 'Franziska Roth', role: 'Security Analyst', userId: 'U-3301' },
+            { name: 'Jens Baumann', role: 'Penetration Tester', userId: 'U-3302' },
+            { name: 'Hendrik Falk', role: 'SOC Analyst', userId: 'U-3303' },
+            { name: 'Lea Steinbach', role: 'GRC Specialist', userId: 'U-3304' },
+            { name: 'Torsten Eberle', role: 'Incident Responder', userId: 'U-3305' },
+          ],
+          hasChildren: true,
+        },
+        {
+          id: 'r2-bu4',
+          name: 'Cloud-Infrastruktur',
+          leader: { name: 'Tina Maier', role: 'Abteilungsleiterin', userId: 'U-3400' },
+          employees: [
+            { name: 'Oliver Frank', role: 'Cloud Architect', userId: 'U-3401' },
+            { name: 'Elke Dorn', role: 'Netzwerkadmin', userId: 'U-3402' },
+            { name: 'Udo Seidl', role: 'Linux Admin', userId: 'U-3403' },
+          ],
+          hasChildren: true,
+        },
+        {
+          id: 'r2-bu5',
+          name: 'Qualitätssicherung',
+          leader: { name: 'Bernd Keller', role: 'Abteilungsleiter', userId: 'U-3500' },
+          employees: [
+            { name: 'Marie Horn', role: 'QA Lead', userId: 'U-3501' },
+            { name: 'Lukas Pfeiffer', role: 'Test Automation', userId: 'U-3502' },
+            { name: 'Doris Rapp', role: 'QA Engineer', userId: 'U-3503' },
+          ],
+          hasChildren: true,
+        },
+      ],
+
+      // Ressort III – Personal
+      r3: [
+        {
+          id: 'r3-bu1',
+          name: 'Recruiting',
+          leader: { name: 'Birgit Lorenz', role: 'Abteilungsleiterin', userId: 'U-4100' },
+          employees: [
+            { name: 'Dennis Pfeil', role: 'Recruiter', userId: 'U-4101' },
+            { name: 'Svenja Hesse', role: 'Talent Sourcer', userId: 'U-4102' },
+            { name: 'Leonie Graf', role: 'Recruiterin', userId: 'U-4103' },
+            { name: 'Matthias Born', role: 'Employer Branding', userId: 'U-4104' },
+          ],
+          hasChildren: false,
+        },
+        {
+          id: 'r3-bu2',
+          name: 'Personalentwicklung',
+          leader: { name: 'Ulrich Schenk', role: 'Abteilungsleiter', userId: 'U-4200' },
+          employees: [
+            { name: 'Miriam Ott', role: 'L&D Specialist', userId: 'U-4201' },
+            { name: 'Jonas Kramer', role: 'Trainer', userId: 'U-4202' },
+            { name: 'Christine Herbst', role: 'Talent Manager', userId: 'U-4203' },
+          ],
+          hasChildren: false,
+        },
+        {
+          id: 'r3-bu3',
+          name: 'Personaladministration',
+          leader: { name: 'Andrea Linke', role: 'Abteilungsleiterin', userId: 'U-4300' },
+          employees: [
+            { name: 'Kai Engelhardt', role: 'Sachbearbeiter', userId: 'U-4301' },
+            { name: 'Renate Diehl', role: 'Sachbearbeiterin', userId: 'U-4302' },
+            { name: 'Timo Busch', role: 'Payroll Specialist', userId: 'U-4303' },
+            { name: 'Silke Hagedorn', role: 'Sachbearbeiterin', userId: 'U-4304' },
+            { name: 'Norbert Ackermann', role: 'Zeitwirtschaft', userId: 'U-4305' },
+          ],
+          hasChildren: false,
+        },
+      ],
+
+      // Ressort IV – Vertrieb
+      r4: [
+        {
+          id: 'r4-bu1',
+          name: 'Innendienst',
+          leader: { name: 'Gerd Krüger', role: 'Abteilungsleiter', userId: 'U-5100' },
+          employees: [
+            { name: 'Anja Peters', role: 'Inside Sales', userId: 'U-5101' },
+            { name: 'Marco Neumann', role: 'Inside Sales', userId: 'U-5102' },
+            { name: 'Bettina Gross', role: 'Inside Sales', userId: 'U-5103' },
+            { name: 'René Wendt', role: 'Inside Sales', userId: 'U-5104' },
+          ],
+          hasChildren: false,
+        },
+        {
+          id: 'r4-bu2',
+          name: 'Außendienst',
+          leader: { name: 'Sabine Franke', role: 'Abteilungsleiterin', userId: 'U-5200' },
+          employees: [
+            { name: 'Karsten Wolf', role: 'Field Sales Nord', userId: 'U-5201' },
+            { name: 'Nadine Stein', role: 'Field Sales Süd', userId: 'U-5202' },
+            { name: 'Robert Engel', role: 'Field Sales West', userId: 'U-5203' },
+            { name: 'Gregor Hess', role: 'Field Sales Ost', userId: 'U-5204' },
+            { name: 'Monika Rudolph', role: 'Field Sales Mitte', userId: 'U-5205' },
+          ],
+          hasChildren: false,
+        },
+        {
+          id: 'r4-bu3',
+          name: 'Partnermanagement',
+          leader: { name: 'Heiko Brandt', role: 'Abteilungsleiter', userId: 'U-5300' },
+          employees: [
+            { name: 'Corinna Dreyer', role: 'Partner Manager', userId: 'U-5301' },
+            { name: 'Axel Niemann', role: 'Partner Manager', userId: 'U-5302' },
+            { name: 'Vanessa Probst', role: 'Alliance Manager', userId: 'U-5303' },
+          ],
+          hasChildren: false,
+        },
+      ],
+
+      // ── Teams (Level 3) ─ full-size teams ──────
+
+      // Buchhaltung teams
+      'r1-bu1': [
+        {
+          id: 'r1-bu1-t1',
+          name: 'Kreditoren',
+          leader: { name: 'Margit Helm', role: 'Team Lead', userId: 'U-2110' },
+          employees: [
+            { name: 'Frank Seiler', role: 'Buchhalter', userId: 'U-2111' },
+            { name: 'Bianca Thiel', role: 'Buchhalterin', userId: 'U-2112' },
+            { name: 'Rainer Holz', role: 'Buchhalter', userId: 'U-2113' },
+            { name: 'Simone Pfeifer', role: 'Buchhalterin', userId: 'U-2114' },
+            { name: 'Detlef Kurz', role: 'Buchhalter', userId: 'U-2115' },
+            { name: 'Monika Stein', role: 'Werkstudentin', userId: 'U-2116' },
+          ],
+          hasChildren: false,
+        },
+        {
+          id: 'r1-bu1-t2',
+          name: 'Debitoren',
+          leader: { name: 'Jochen Barth', role: 'Team Lead', userId: 'U-2120' },
+          employees: [
+            { name: 'Katja Engel', role: 'Buchhalterin', userId: 'U-2121' },
+            { name: 'Dieter Voß', role: 'Buchhalter', userId: 'U-2122' },
+            { name: 'Yvonne Reiter', role: 'Buchhalterin', userId: 'U-2123' },
+            { name: 'Stefan Ahrens', role: 'Buchhalter', userId: 'U-2124' },
+            { name: 'Martina Bader', role: 'Mahnwesen', userId: 'U-2125' },
+          ],
+          hasChildren: false,
+        },
+      ],
+
+      // Controlling teams
+      'r1-bu2': [
+        {
+          id: 'r1-bu2-t1',
+          name: 'Kostenrechnung',
+          leader: { name: 'Gudrun Stark', role: 'Team Lead', userId: 'U-2210' },
+          employees: [
+            { name: 'Philipp Runge', role: 'Controller', userId: 'U-2211' },
+            { name: 'Anke Voss', role: 'Controllerin', userId: 'U-2212' },
+            { name: 'Bernd Wimmer', role: 'Controller', userId: 'U-2213' },
+            { name: 'Susanne Frey', role: 'Controllerin', userId: 'U-2214' },
+          ],
+          hasChildren: false,
+        },
+        {
+          id: 'r1-bu2-t2',
+          name: 'Reporting',
+          leader: { name: 'Horst Lindner', role: 'Team Lead', userId: 'U-2220' },
+          employees: [
+            { name: 'Christina Witt', role: 'BI Analyst', userId: 'U-2221' },
+            { name: 'Manuel Haas', role: 'BI Developer', userId: 'U-2222' },
+            { name: 'Gabriele Unger', role: 'Reporterin', userId: 'U-2223' },
+          ],
+          hasChildren: false,
+        },
+      ],
+
+      // Plattformentwicklung teams
+      'r2-bu1': [
+        {
+          id: 'r2-bu1-t1',
+          name: 'Frontend Team',
+          leader: { name: 'Vanessa Seidel', role: 'Team Lead', userId: 'U-3110' },
+          employees: [
+            { name: 'Tim Albrecht', role: 'Senior Frontend Dev', userId: 'U-3111' },
+            { name: 'Laura Zimmer', role: 'UX Engineer', userId: 'U-3112' },
+            { name: 'Jan-Philip Ott', role: 'Frontend Developer', userId: 'U-3113' },
+            { name: 'Meike Hartung', role: 'Frontend Developer', userId: 'U-3114' },
+            { name: 'Armin Scholz', role: 'Frontend Developer', userId: 'U-3115' },
+            { name: 'Nele Bohn', role: 'UX Designerin', userId: 'U-3116' },
+            { name: 'Kai Steffens', role: 'Werkstudent', userId: 'U-3117' },
+          ],
+          hasChildren: false,
+        },
+        {
+          id: 'r2-bu1-t2',
+          name: 'Backend Team',
+          leader: { name: 'Hannes Brandt', role: 'Team Lead', userId: 'U-3120' },
+          employees: [
+            { name: 'Simon Kraft', role: 'Senior Backend Dev', userId: 'U-3121' },
+            { name: 'Melanie Scholz', role: 'API Developer', userId: 'U-3122' },
+            { name: 'Kevin Dietrich', role: 'Database Admin', userId: 'U-3123' },
+            { name: 'Jasmin Reichert', role: 'Backend Developer', userId: 'U-3124' },
+            { name: 'Philip Geiger', role: 'Backend Developer', userId: 'U-3125' },
+            { name: 'Elisa Naumann', role: 'Backend Developer', userId: 'U-3126' },
+            { name: 'Moritz Krämer', role: 'DevOps Engineer', userId: 'U-3127' },
+            { name: 'Denise Appel', role: 'Werkstudentin', userId: 'U-3128' },
+          ],
+          hasChildren: false,
+        },
+        {
+          id: 'r2-bu1-t3',
+          name: 'Mobile Team',
+          leader: { name: 'Ilona Bertram', role: 'Team Lead', userId: 'U-3130' },
+          employees: [
+            { name: 'Thorsten Reimer', role: 'iOS Developer', userId: 'U-3131' },
+            { name: 'Carina Metz', role: 'Android Developer', userId: 'U-3132' },
+            { name: 'Julian Förster', role: 'iOS Developer', userId: 'U-3133' },
+            { name: 'Annika Blum', role: 'Android Developer', userId: 'U-3134' },
+            { name: 'Bastian Wenzel', role: 'Mobile QA', userId: 'U-3135' },
+          ],
+          hasChildren: false,
+        },
+      ],
+
+      // Datenmanagement teams
+      'r2-bu2': [
+        {
+          id: 'r2-bu2-t1',
+          name: 'Data Engineering',
+          leader: { name: 'Hanna Fuchs', role: 'Team Lead', userId: 'U-3210' },
+          employees: [
+            { name: 'Nico Lorenz', role: 'Senior Data Eng.', userId: 'U-3211' },
+            { name: 'Helena Busch', role: 'Data Engineer', userId: 'U-3212' },
+            { name: 'Robin Kraft', role: 'Data Engineer', userId: 'U-3213' },
+            { name: 'Antonia Sander', role: 'ETL Developer', userId: 'U-3214' },
+            { name: 'Vincent Mayer', role: 'Data Engineer', userId: 'U-3215' },
+            { name: 'Theresa Wendt', role: 'Data Engineer', userId: 'U-3216' },
+          ],
+          hasChildren: false,
+        },
+        {
+          id: 'r2-bu2-t2',
+          name: 'Analytics & BI',
+          leader: { name: 'Erik Haase', role: 'Team Lead', userId: 'U-3220' },
+          employees: [
+            { name: 'Jana Böhm', role: 'Senior Data Analyst', userId: 'U-3221' },
+            { name: 'Max Schubert', role: 'BI Developer', userId: 'U-3222' },
+            { name: 'Lara Krüger', role: 'Data Analyst', userId: 'U-3223' },
+            { name: 'Dominik Bauer', role: 'Data Scientist', userId: 'U-3224' },
+            { name: 'Sabrina Kunz', role: 'BI Developer', userId: 'U-3225' },
+          ],
+          hasChildren: false,
+        },
+      ],
+
+      // IT-Sicherheit teams
+      'r2-bu3': [
+        {
+          id: 'r2-bu3-t1',
+          name: 'Security Operations',
+          leader: { name: 'Karsten Vogt', role: 'Team Lead', userId: 'U-3310' },
+          employees: [
+            { name: 'Stefanie Bach', role: 'SOC Analyst L2', userId: 'U-3311' },
+            { name: 'Marcel Döring', role: 'SOC Analyst L1', userId: 'U-3312' },
+            { name: 'Ramona Hecht', role: 'SOC Analyst L1', userId: 'U-3313' },
+            { name: 'Oliver Pohl', role: 'SIEM Engineer', userId: 'U-3314' },
+            { name: 'Ines Schrader', role: 'Threat Analyst', userId: 'U-3315' },
+            { name: 'Benjamin Haase', role: 'SOC Analyst L2', userId: 'U-3316' },
+            { name: 'Cornelia Ziegler', role: 'Incident Manager', userId: 'U-3317' },
+          ],
+          hasChildren: false,
+        },
+        {
+          id: 'r2-bu3-t2',
+          name: 'Offensive Security',
+          leader: { name: 'Dominik Rust', role: 'Team Lead', userId: 'U-3320' },
+          employees: [
+            { name: 'Tanja Ebert', role: 'Pen Tester', userId: 'U-3321' },
+            { name: 'Fabian Groß', role: 'Red Team Op', userId: 'U-3322' },
+            { name: 'Svea Michels', role: 'Pen Tester', userId: 'U-3323' },
+            { name: 'Konstantin Fink', role: 'Security Researcher', userId: 'U-3324' },
+          ],
+          hasChildren: false,
+        },
+      ],
+
+      // Cloud-Infrastruktur teams
+      'r2-bu4': [
+        {
+          id: 'r2-bu4-t1',
+          name: 'AWS Operations',
+          leader: { name: 'Nils Herrmann', role: 'Team Lead', userId: 'U-3410' },
+          employees: [
+            { name: 'Carla König', role: 'Cloud Engineer', userId: 'U-3411' },
+            { name: 'Gerald Fuchs', role: 'Cloud Engineer', userId: 'U-3412' },
+            { name: 'Selina Rau', role: 'Cloud Engineer', userId: 'U-3413' },
+            { name: 'Tobias Greiner', role: 'Cloud Architect', userId: 'U-3414' },
+            { name: 'Hannah Lauer', role: 'FinOps Analyst', userId: 'U-3415' },
+          ],
+          hasChildren: false,
+        },
+        {
+          id: 'r2-bu4-t2',
+          name: 'Platform Services',
+          leader: { name: 'Katja Werner', role: 'Team Lead', userId: 'U-3420' },
+          employees: [
+            { name: 'Florian Beck', role: 'SRE', userId: 'U-3421' },
+            { name: 'Mona Schreiber', role: 'Platform Engineer', userId: 'U-3422' },
+            { name: 'Lars Dietz', role: 'SRE', userId: 'U-3423' },
+            { name: 'Wiebke Thiele', role: 'Platform Engineer', userId: 'U-3424' },
+            { name: 'Sören Kraft', role: 'Kubernetes Admin', userId: 'U-3425' },
+            { name: 'Annette Vogel', role: 'Platform Engineer', userId: 'U-3426' },
+          ],
+          hasChildren: false,
+        },
+      ],
+
+      // Qualitätssicherung teams
+      'r2-bu5': [
+        {
+          id: 'r2-bu5-t1',
+          name: 'Manual Testing',
+          leader: { name: 'Rita Kuhn', role: 'Team Lead', userId: 'U-3510' },
+          employees: [
+            { name: 'Paul Sauer', role: 'QA Tester', userId: 'U-3511' },
+            { name: 'Elke Brinkmann', role: 'QA Testerin', userId: 'U-3512' },
+            { name: 'Holger Riedel', role: 'QA Tester', userId: 'U-3513' },
+            { name: 'Jessica Wulf', role: 'QA Testerin', userId: 'U-3514' },
+          ],
+          hasChildren: false,
+        },
+        {
+          id: 'r2-bu5-t2',
+          name: 'Test Automation',
+          leader: { name: 'Georg Winter', role: 'Team Lead', userId: 'U-3520' },
+          employees: [
+            { name: 'Vera Jäger', role: 'Senior Automation Eng.', userId: 'U-3521' },
+            { name: 'Martin Hahn', role: 'SDET', userId: 'U-3522' },
+            { name: 'Nicole Freund', role: 'Automation Engineer', userId: 'U-3523' },
+            { name: 'Sascha Ehlers', role: 'SDET', userId: 'U-3524' },
+            { name: 'Diana Lutz', role: 'Performance Tester', userId: 'U-3525' },
+            { name: 'Maik Winkler', role: 'Automation Engineer', userId: 'U-3526' },
+          ],
+          hasChildren: false,
+        },
+      ],
+    };
+
+    // Simulates an async API call with a short delay
+    async function mockFetchChildren(parentId) {
+      await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 400));
+      return ORG_DATA[parentId] || [];
+    }
+
+    // Profile URL callback
+    function profileUrl(userId) {
+      return '/profiles/' + userId;
+    }
+
+    // ──────────────────────────────────────────────
+    // Initialize the chart
+    // ──────────────────────────────────────────────
+
+    const chart = new OrgChart(document.getElementById('chart'), {
+      fetchChildren: mockFetchChildren,
+      profileUrl: profileUrl,
+    });
+
+    chart.init();
+
+    // ──────────────────────────────────────────────
+    // Theme switcher
+    // Demonstrates how consumers override the
+    // library's CSS with their own brand colors.
+    // ──────────────────────────────────────────────
+
+    document.querySelector('.theme-switcher').addEventListener('click', function (e) {
+      var btn = e.target.closest('.theme-btn');
+      if (!btn) return;
+
+      // Update active button
+      document.querySelectorAll('.theme-btn').forEach(function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+
+      // Apply theme class to body (themes scope via body class)
+      var theme = btn.dataset.theme;
+      document.body.className = theme;
+
+      // Also update the page background for the dark theme
+      document.body.style.background = theme === 'theme-ember' ? '#111827' : '#f8fafc';
+    });
+  </script>
+</body>
+</html>
